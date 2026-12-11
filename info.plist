@@ -243,7 +243,7 @@ if [ $(version $macOSVersion) -le $(version "10.12") ]; then
 elif [ $(version $macOSVersion) -lt $(version "12.3") ]; then
     /usr/bin/python -O main.py "${HOME}/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentApplications.sfl2"
 elif [ $(version $macOSVersion) -lt $(version "14.0") ]; then
-    /usr/bin/python -O main.py "${HOME}/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentApplications.sfl2"
+    /usr/bin/python3 -O main.py "${HOME}/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentApplications.sfl2"
 else
     /usr/bin/python3 -O main.py "${HOME}/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentApplications.sfl3"
 fi</string>
@@ -347,7 +347,7 @@ if [ $(version $macOSVersion) -le $(version "10.12") ]; then
 elif [ $(version $macOSVersion) -lt $(version "12.3") ]; then
     /usr/bin/python -O main.py "${HOME}/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentDocuments.sfl2"
 elif [ $(version $macOSVersion) -lt $(version "14.0") ]; then
-    /usr/bin/python -O main.py "${HOME}/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentDocuments.sfl2"
+    /usr/bin/python3 -O main.py "${HOME}/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentDocuments.sfl2"
 else
     /usr/bin/python3 -O main.py "${HOME}/Library/Application Support/com.apple.sharedfilelist/com.apple.LSSharedFileList.RecentDocuments.sfl3"
 fi</string>
