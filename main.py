@@ -4,6 +4,8 @@
 # ~/Library/Application Support/com.apple.sharedfilelist/
 # https://www.mac4n6.com/blog/2017/10/17/script-update-for-macmrupy-v13-new-1013-sfl2-mru-files
 
+from __future__ import print_function
+
 import os
 import re
 import sys
@@ -13,10 +15,12 @@ import pinyin
 import plistlib
 import ccl_bplist
 from mac_alias import Bookmark
+from xml.parsers.expat import ExpatError
 try:
     from urllib import unquote  # Python 2.X
+    from urlparse import urlsplit
 except ImportError:
-    from urllib.parse import unquote  # Python 3+
+    from urllib.parse import unquote, urlsplit  # Python 3+
 
 
 def BLOBParser_human(blob):
@@ -25,7 +29,7 @@ def BLOBParser_human(blob):
         b = Bookmark.from_bytes(blob)
         return "/" + u"/".join(b.get(0x1004, default=None))
     except Exception as e:
-        print(e)
+        print(e, file=sys.stderr)
 
 
 # for 10.13
@@ -51,7 +55,7 @@ def ParseSFL2(MRUFile):
                     itemsLinkList.append(itemLink)
             return itemsLinkList
     except Exception as e:
-        print("#ERROR:", e)
+        print("#ERROR:", e, file=sys.stderr)
 
 
 # for 10.11, 10.12
@@ -73,7 +77,7 @@ def ParseSFL(MRUFile):
                 itemsLinkList.append(filePath)
             return itemsLinkList
     except Exception as e:
-        print(e)
+        print(e, file=sys.stderr)
 
 
 # for Finder
@@ -94,7 +98,7 @@ def ParseFinderPlist(MRUFile):
             itemsLinkList.append(itemLink)
         return itemsLinkList
     except Exception as e:
-        print(e)
+        print(e, file=sys.stderr)
 
 
 # for Sublime Text 3
@@ -134,21 +138,35 @@ def ParseMSOffice2019Plist(MRUFile):
 
 
 def ParseMSOfficePlist(MRUFile):
-    itemsLinkList = []
-    try:
-        # office 2019
-        with open(MRUFile, "rb") as plistfile:
-            plist = ccl_bplist.load(plistfile)
-            itemsLinkList = [unquote(item[7:].encode("utf8")).decode('utf8') for item in plist.keys()]
-        return itemsLinkList
-    except ccl_bplist.BplistError as e:
-        # office 2016
-        plistfile = plistlib.readPlist(MRUFile)
-        for item in plistfile:
-            itemsLinkList.append(unquote(item[7:]).decode('utf8'))
-        return itemsLinkList
-    except Exception as e:
-        print(e)
+    with open(MRUFile, "rb") as plistfile:
+        if sys.version_info[0] == 3:
+            records = plistlib.load(plistfile)
+        else:
+            try:
+                records = ccl_bplist.load(plistfile)
+            except ccl_bplist.BplistError:
+                records = plistlib.readPlist(MRUFile)
+
+    if not isinstance(records, (dict, list)):
+        raise ValueError("Unexpected Office recent-documents plist")
+
+    paths = []
+    for record in records:
+        if not isinstance(record, (str, type(u""))):
+            continue
+        try:
+            url = urlsplit(record)
+        except ValueError:
+            continue
+        if url.scheme != "file" or url.netloc not in ("", "localhost"):
+            continue
+        if sys.version_info[0] == 2:
+            path = unquote(url.path.encode("utf-8")).decode("utf-8")
+        else:
+            path = unquote(url.path)
+        if os.path.isabs(path):
+            paths.append(path)
+    return paths
 
 
 def checkFileList(fileList):
@@ -156,7 +174,7 @@ def checkFileList(fileList):
     excludedFolderList = os.environ["ExcludedFolders"].split(":") if os.environ["ExcludedFolders"] else []
     excludedFilesList = os.environ["ExcludedFiles"].split(":") if os.environ["ExcludedFiles"] else []
     for filePath in fileList:
-        if not os.path.exists(filePath):
+        if not filePath or not os.path.exists(filePath):
             continue
         fileExclude = False
         for exFilePath in excludedFilesList:
@@ -197,11 +215,8 @@ def convert2Pinyin(filename):
 if __name__ == '__main__':
     allItemsLinkList = []
     for filePath in sys.argv[1:]:
-        if filePath.endswith(".sfl2"):
-            if __debug__: print("#FileType: sfl2") # noqa
-            itemsLinkList = ParseSFL2(filePath)
-        if filePath.endswith(".sfl3"):
-            if __debug__: print("#FileType: sfl3") # noqa
+        if filePath.endswith((".sfl2", ".sfl3")):
+            if __debug__: print("#FileType:", os.path.splitext(filePath)[1]) # noqa
             itemsLinkList = ParseSFL2(filePath)
         elif filePath.endswith(".sfl"):
             if __debug__: print("#FileType: sfl") # noqa
@@ -211,11 +226,17 @@ if __name__ == '__main__':
             itemsLinkList = ParseFinderPlist(filePath)
         elif filePath.endswith(".securebookmarks.plist"):
             if __debug__: print("#FileType: .securebookmarks.plist") # noqa
-            itemsLinkList = ParseMSOfficePlist(filePath)
+            try:
+                itemsLinkList = ParseMSOfficePlist(filePath)
+            except (IOError, ValueError, ExpatError) as e:
+                print("#ERROR:", e, file=sys.stderr)
+                continue
         elif filePath.endswith(".sublime_session"):
             if __debug__: print("#FileType: sublime_session") # noqa
             itemsLinkList = ParseSublimeText3Session(filePath)
-        allItemsLinkList.extend(itemsLinkList)
+        else:
+            continue
+        allItemsLinkList.extend(itemsLinkList or [])
     allItemsLinkList = checkFileList(allItemsLinkList)
 
     # use current app to open recent documents of current app
